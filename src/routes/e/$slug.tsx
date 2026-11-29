@@ -18,6 +18,7 @@ import { GuestNameDialog } from "@/components/GuestNameDialog";
 import { QrShareDialog } from "@/components/QrShareDialog";
 import { UploadQueueModal } from "@/components/UploadQueueModal";
 import { MediaLightbox } from "@/components/MediaLightbox";
+import { OriginalDownloadButton } from "@/components/OriginalDownloadButton";
 import { useEventRealtime } from "@/hooks/use-event-realtime";
 import {
   buildAlbumZipBlob,
@@ -28,6 +29,7 @@ import {
   formatFileSize,
   getOrCreateGuestToken,
   getSavedGuestName,
+  hashGuestToken,
   saveGuestName,
 } from "@/lib/album";
 import {
@@ -69,6 +71,7 @@ function GuestEventAlbumPage() {
   useEventRealtime(event?.id);
 
   const [guestToken, setGuestToken] = useState("");
+  const [guestHash, setGuestHash] = useState("");
   const [guestName, setGuestName] = useState("");
   const [nameDialogOpen, setNameDialogOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
@@ -83,7 +86,9 @@ function GuestEventAlbumPage() {
   }>({ busy: false, done: 0, total: 0, readyBlob: null });
 
   useEffect(() => {
-    setGuestToken(getOrCreateGuestToken());
+    const token = getOrCreateGuestToken();
+    setGuestToken(token);
+    void hashGuestToken(token).then(setGuestHash);
     const saved = getSavedGuestName();
     setGuestName(saved);
     if (!saved && event) {
@@ -92,6 +97,11 @@ function GuestEventAlbumPage() {
   }, [event]);
 
   const activeMedia = activeMediaId ? (feed.find((m) => m.id === activeMediaId) ?? null) : null;
+
+  const mediaVersion = feed.map((item) => item.id).join(",");
+  useEffect(() => {
+    setZipState({ busy: false, done: 0, total: 0, readyBlob: null });
+  }, [mediaVersion]);
 
   function requireGuestName(action: () => void) {
     if (guestName.trim().length >= 2) {
@@ -117,19 +127,17 @@ function GuestEventAlbumPage() {
       if (!event) return;
       const token = guestToken || getOrCreateGuestToken();
       const name = guestName || getSavedGuestName();
-      const existing = item.likes.find((l) => l.guest_token === token);
+      const hashed = await hashGuestToken(token);
+      const existing = item.likes.find((l) => l.guest_token === hashed);
       if (existing) {
         const { error } = await supabase
-          .from("media_likes")
-          .delete()
-          .eq("media_id", item.id)
-          .eq("guest_token", token);
+          .rpc("remove_guest_like", { p_media_id: item.id, p_token: token });
         if (error) toast.error("Não foi possível atualizar a curtida.");
       } else {
         const { error } = await supabase.from("media_likes").insert({
           event_id: event.id,
           media_id: item.id,
-          guest_token: token,
+          guest_token: hashed,
           guest_name: name,
         });
         if (error) toast.error("Não foi possível curtir agora.");
@@ -150,7 +158,7 @@ function GuestEventAlbumPage() {
       event_id: event.id,
       media_id: mediaId,
       guest_name: name,
-      guest_token: token,
+      guest_token: await hashGuestToken(token),
       content,
     });
     if (error) {
@@ -173,7 +181,7 @@ function GuestEventAlbumPage() {
         setZipState({ busy: true, done, total, readyBlob: null });
       });
       setZipState({ busy: false, done: feed.length, total: feed.length, readyBlob: blob });
-      await deliverFile(blob, `${event.slug}-originais.zip`);
+      if (!window.matchMedia("(pointer: coarse)").matches) await deliverFile(blob, `${event.slug}-originais.zip`);
       toast.success("Pacote .zip em qualidade original pronto!");
     } catch {
       setZipState({ busy: false, done: 0, total: 0, readyBlob: null });
@@ -314,7 +322,7 @@ function GuestEventAlbumPage() {
         ) : (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {feed.map((item) => {
-              const isLiked = item.likes.some((l) => l.guest_token === guestToken);
+              const isLiked = item.likes.some((l) => l.guest_token === guestHash);
               return (
                 <article
                   key={item.id}
@@ -360,21 +368,7 @@ function GuestEventAlbumPage() {
                           {formatFileSize(item.file_size)}
                         </p>
                       </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 shrink-0"
-                        aria-label="Baixar original"
-                        onClick={() => {
-                          if (!item.signedUrl) return;
-                          void downloadOriginalMedia(item.signedUrl, item.original_filename).catch(
-                            () => toast.error("Erro ao baixar arquivo."),
-                          );
-                        }}
-                      >
-                        <Download className="h-4 w-4" />
-                      </Button>
+                      <OriginalDownloadButton compact url={item.signedUrl} filename={item.original_filename} />
                     </div>
 
                     {item.caption ? (
@@ -430,14 +424,14 @@ function GuestEventAlbumPage() {
         onOpenChange={setUploadOpen}
         eventId={event.id}
         guestName={guestName || "Convidado"}
-        guestToken={guestToken || getOrCreateGuestToken()}
+        guestToken={guestToken}
         onUploaded={() => void queryClient.invalidateQueries({ queryKey: ["event-feed", event.id] })}
       />
 
       <MediaLightbox
         item={activeMedia}
         onClose={() => setActiveMediaId(null)}
-        guestToken={guestToken}
+        guestToken={guestHash}
         onToggleLike={(item) => void handleToggleLike(item)}
         onAddComment={handleAddComment}
       />

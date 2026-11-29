@@ -8,6 +8,20 @@
       "when": 1795921565589,
       "tag": "0000_create_event_album_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795934442037,
+      "tag": "0001_secure_guest_likes_and_event_updates",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795934516719,
+      "tag": "0002_validate_event_media_relationships",
+      "breakpoints": true
     }
   ]
 }

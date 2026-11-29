@@ -1,0 +1,10 @@
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+REVOKE DELETE ON public.media_likes FROM anon, authenticated;
+CREATE OR REPLACE FUNCTION public.remove_guest_like(p_media_id uuid, p_token text) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$ DELETE FROM public.media_likes WHERE media_id = p_media_id AND guest_token = encode(extensions.digest(p_token, 'sha256'), 'hex'); $$;
+REVOKE ALL ON FUNCTION public.remove_guest_like(uuid,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.remove_guest_like(uuid,text) TO anon, authenticated;
+CREATE OR REPLACE FUNCTION public.touch_album_event() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$ BEGIN UPDATE public.events SET updated_at = clock_timestamp() WHERE id = COALESCE(NEW.event_id, OLD.event_id); RETURN NULL; END; $$;
+CREATE TRIGGER media_touch_event AFTER INSERT OR DELETE ON public.media_items FOR EACH ROW EXECUTE FUNCTION public.touch_album_event();
+CREATE TRIGGER likes_touch_event AFTER INSERT OR DELETE ON public.media_likes FOR EACH ROW EXECUTE FUNCTION public.touch_album_event();
+CREATE TRIGGER comments_touch_event AFTER INSERT OR DELETE ON public.media_comments FOR EACH ROW EXECUTE FUNCTION public.touch_album_event();
+ALTER PUBLICATION supabase_realtime ADD TABLE public.events;

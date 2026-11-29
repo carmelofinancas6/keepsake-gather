@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Download, Heart, Send, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { Heart, Send, Trash2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -10,8 +9,9 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { downloadOriginalMedia, formatDuration, formatFileSize } from "@/lib/album";
+import { formatDuration, formatFileSize } from "@/lib/album";
 import type { EnrichedMediaItem } from "@/lib/album-queries";
+import { OriginalDownloadButton } from "@/components/OriginalDownloadButton";
 
 interface MediaLightboxProps {
   item: EnrichedMediaItem | null;
@@ -34,7 +34,6 @@ export function MediaLightbox({
 }: MediaLightboxProps) {
   const [commentText, setCommentText] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [downloading, setDownloading] = useState(false);
 
   if (!item) return null;
 
@@ -54,18 +53,6 @@ export function MediaLightbox({
       setCommentText("");
     } finally {
       setSubmitting(false);
-    }
-  }
-
-  async function handleDownload() {
-    if (!item || !item.signedUrl) return;
-    setDownloading(true);
-    try {
-      await downloadOriginalMedia(item.signedUrl, item.original_filename);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Erro ao baixar mídia.");
-    } finally {
-      setDownloading(false);
     }
   }
 
@@ -117,16 +104,7 @@ export function MediaLightbox({
                   {item.likes.length} {item.likes.length === 1 ? "curtida" : "curtidas"}
                 </Button>
 
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleDownload}
-                  disabled={downloading || !item.signedUrl}
-                >
-                  <Download className="mr-1.5 h-4 w-4" />
-                  {downloading ? "Baixando..." : "Baixar original"}
-                </Button>
+                <OriginalDownloadButton url={item.signedUrl} filename={item.original_filename} />
 
                 {onDeleteMedia ? (
                   <Button
@@ -161,14 +139,16 @@ export function MediaLightbox({
                           <p className="mt-0.5 text-foreground/90">{c.content}</p>
                         </div>
                         {onDeleteComment ? (
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="icon"
                             onClick={() => onDeleteComment(c.id)}
                             className="shrink-0 text-muted-foreground hover:text-destructive"
                             aria-label="Remover comentário"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          </Button>
                         ) : null}
                       </div>
                     ))

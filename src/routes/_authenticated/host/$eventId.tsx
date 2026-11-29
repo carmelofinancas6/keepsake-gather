@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { QrShareDialog } from "@/components/QrShareDialog";
 import { MediaLightbox } from "@/components/MediaLightbox";
+import { OriginalDownloadButton } from "@/components/OriginalDownloadButton";
 import { useEventRealtime } from "@/hooks/use-event-realtime";
 import {
   buildAlbumZipBlob,
@@ -28,6 +29,7 @@ import {
   formatDuration,
   formatFileSize,
   getOrCreateGuestToken,
+  hashGuestToken,
 } from "@/lib/album";
 import {
   deleteMediaWithFile,
@@ -58,6 +60,7 @@ export const Route = createFileRoute("/_authenticated/host/$eventId")({
 
 function HostEventModerationPage() {
   const { eventId } = Route.useParams();
+  const { user } = Route.useRouteContext();
   const queryClient = useQueryClient();
 
   const { data: event, isLoading: loadingEvent } = useQuery({
@@ -76,9 +79,14 @@ function HostEventModerationPage() {
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
   const [zipBusy, setZipBusy] = useState(false);
+  const [zipBlob, setZipBlob] = useState<Blob | null>(null);
+  const [guestHash, setGuestHash] = useState("");
+  useEffect(() => { void hashGuestToken(getOrCreateGuestToken()).then(setGuestHash); }, []);
   const [zipProgress, setZipProgress] = useState({ done: 0, total: 0 });
 
   const activeMedia = activeMediaId ? (feed.find((m) => m.id === activeMediaId) ?? null) : null;
+  const mediaVersion = feed.map((item) => item.id).join(",");
+  useEffect(() => { setZipBlob(null); }, [mediaVersion]);
 
   async function handleToggleUploads(checked: boolean) {
     if (!event) return;
@@ -141,11 +149,13 @@ function HostEventModerationPage() {
 
   async function handleDownloadAllZip() {
     if (!event || feed.length === 0) return;
+    if (zipBlob) { await deliverFile(zipBlob, `${event.slug}-originais.zip`); return; }
     setZipBusy(true);
     setZipProgress({ done: 0, total: feed.length });
     try {
       const blob = await buildAlbumZipBlob(feed, (done, total) => setZipProgress({ done, total }));
-      await deliverFile(blob, `${event.slug}-originais.zip`);
+      setZipBlob(blob);
+      if (!window.matchMedia("(pointer: coarse)").matches) await deliverFile(blob, `${event.slug}-originais.zip`);
       toast.success("Pacote .zip em qualidade original baixado!");
     } catch {
       toast.error("Erro ao gerar o pacote .zip.");
@@ -162,7 +172,7 @@ function HostEventModerationPage() {
     );
   }
 
-  if (!event) {
+  if (!event || event.host_id !== user.id) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-background px-6 text-center">
         <h1 className="font-display text-3xl font-semibold">Evento não encontrado</h1>
@@ -208,7 +218,7 @@ function HostEventModerationPage() {
                 <FolderArchive className="mr-1.5 h-4 w-4" />
                 {zipBusy
                   ? `${zipProgress.done}/${zipProgress.total}...`
-                  : "Baixar tudo (.zip)"}
+                  : zipBlob ? "Salvar .zip" : "Baixar tudo (.zip)"}
               </Button>
             ) : null}
           </div>
@@ -318,19 +328,7 @@ function HostEventModerationPage() {
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        aria-label="Baixar original"
-                        onClick={() =>
-                          item.signedUrl &&
-                          void downloadOriginalMedia(item.signedUrl, item.original_filename)
-                        }
-                      >
-                        <Download className="h-4 w-4" />
-                      </Button>
+                      <OriginalDownloadButton compact url={item.signedUrl} filename={item.original_filename} />
                       <Button
                         type="button"
                         variant="ghost"
@@ -361,16 +359,27 @@ function HostEventModerationPage() {
       <MediaLightbox
         item={activeMedia}
         onClose={() => setActiveMediaId(null)}
-        guestToken={getOrCreateGuestToken()}
-        onToggleLike={() => {}}
+        guestToken={guestHash}
+        onToggleLike={(item) => {
+          void (async () => {
+            const token = getOrCreateGuestToken();
+            const hashed = await hashGuestToken(token);
+            const result = item.likes.some((like) => like.guest_token === hashed)
+              ? await supabase.rpc("remove_guest_like", { p_media_id: item.id, p_token: token })
+              : await supabase.from("media_likes").insert({ event_id: event.id, media_id: item.id, guest_name: "Anfitrião", guest_token: hashed });
+            if (result.error) toast.error("Não foi possível atualizar a curtida.");
+            void queryClient.invalidateQueries({ queryKey: ["event-feed", eventId] });
+          })();
+        }}
         onAddComment={async (mediaId, content) => {
-          await supabase.from("media_comments").insert({
+          const { error } = await supabase.from("media_comments").insert({
             event_id: event.id,
             media_id: mediaId,
             guest_name: "Anfitrião",
-            guest_token: getOrCreateGuestToken(),
+            guest_token: await hashGuestToken(getOrCreateGuestToken()),
             content,
           });
+          if (error) toast.error("Não foi possível comentar.");
           void queryClient.invalidateQueries({ queryKey: ["event-feed", eventId] });
         }}
         onDeleteMedia={(item) => void handleDeleteMedia(item)}

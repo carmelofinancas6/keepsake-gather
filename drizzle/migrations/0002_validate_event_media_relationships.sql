@@ -1,0 +1,3 @@
+CREATE OR REPLACE FUNCTION public.validate_media_interaction() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$ BEGIN IF NOT EXISTS (SELECT 1 FROM public.media_items WHERE id = NEW.media_id AND event_id = NEW.event_id) THEN RAISE EXCEPTION 'Media does not belong to event'; END IF; IF char_length(trim(NEW.guest_name)) < 2 OR char_length(NEW.guest_name) > 60 OR NEW.guest_token !~ '^[a-f0-9]{64}$' THEN RAISE EXCEPTION 'Invalid guest identity'; END IF; RETURN NEW; END; $$;
+CREATE TRIGGER validate_like BEFORE INSERT ON public.media_likes FOR EACH ROW EXECUTE FUNCTION public.validate_media_interaction();
+CREATE TRIGGER validate_comment BEFORE INSERT ON public.media_comments FOR EACH ROW EXECUTE FUNCTION public.validate_media_interaction();

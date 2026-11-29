@@ -16,6 +16,7 @@ import { Progress } from "@/components/ui/progress";
 import {
   extractMediaMetadata,
   formatFileSize,
+  hashGuestToken,
   uploadOriginalFileWithProgress,
 } from "@/lib/album";
 
@@ -116,7 +117,7 @@ export function UploadQueueModal({
         const { error: dbErr } = await supabase.from("media_items").insert({
           event_id: eventId,
           guest_name: guestName,
-          guest_token: guestToken,
+          guest_token: await hashGuestToken(guestToken),
           media_type: meta.mediaType,
           storage_path: uploaded.storagePath,
           original_filename: item.file.name,
@@ -244,14 +245,16 @@ export function UploadQueueModal({
                       ) : item.status === "error" ? (
                         <AlertCircle className="h-4 w-4 text-destructive" />
                       ) : !isUploading ? (
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon"
                           onClick={() => removeItem(item.id)}
                           className="text-muted-foreground hover:text-foreground"
                           aria-label={`Remover ${item.file.name}`}
                         >
                           <X className="h-4 w-4" />
-                        </button>
+                        </Button>
                       ) : null}
                     </div>
                   </div>

@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { QrShareDialog } from "@/components/QrShareDialog";
 import { formatEventDate, generateEventSlug, normalizeEventSlug } from "@/lib/album";
-import { hostEventsQueryOptions, type EventRow } from "@/lib/album-queries";
+import { fetchEventFeed, hostEventsQueryOptions, type EventRow } from "@/lib/album-queries";
 
 export const Route = createFileRoute("/_authenticated/host/")({
   head: () => ({
@@ -109,6 +109,16 @@ function HostDashboardPage() {
 
   async function handleDeleteEvent(ev: EventRow) {
     if (!window.confirm(`Excluir o álbum "${ev.title}" e todas as suas fotos?`)) return;
+    try {
+      const items = await fetchEventFeed(ev.id);
+      for (let offset = 0; offset < items.length; offset += 100) {
+        const { error } = await supabase.storage.from("event-media").remove(items.slice(offset, offset + 100).map((item) => item.storage_path));
+        if (error) throw error;
+      }
+    } catch {
+      toast.error("Não foi possível excluir os arquivos. Tente novamente.");
+      return;
+    }
     const { error } = await supabase.from("events").delete().eq("id", ev.id);
     if (error) {
       toast.error("Não foi possível excluir o evento.");

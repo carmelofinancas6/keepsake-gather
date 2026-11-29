@@ -201,7 +201,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      remove_guest_like: {
+        Args: { p_media_id: string; p_token: string }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

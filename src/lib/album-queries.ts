@@ -13,6 +13,17 @@ export interface EnrichedMediaItem extends MediaItemRow {
   comments: MediaCommentRow[];
 }
 
+export async function collectAllPages<T>(fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += 500) {
+    const result = await fetchPage(from, from + 499);
+    if (result.error) throw result.error;
+    const page = result.data ?? [];
+    rows.push(...page);
+    if (page.length < 500) return rows;
+  }
+}
+
 export async function fetchEventBySlug(slug: string): Promise<EventRow | null> {
   const { data, error } = await supabase
     .from("events")
@@ -34,29 +45,23 @@ export async function fetchEventById(eventId: string): Promise<EventRow | null> 
 }
 
 export async function fetchEventFeed(eventId: string): Promise<EnrichedMediaItem[]> {
-  const [mediaRes, likesRes, commentsRes] = await Promise.all([
-    supabase
+  const [items, likes, comments] = await Promise.all([
+    collectAllPages<MediaItemRow>((from, to) => supabase
       .from("media_items")
       .select("*")
       .eq("event_id", eventId)
       .order("created_at", { ascending: false })
-      .limit(200),
-    supabase.from("media_likes").select("*").eq("event_id", eventId).limit(1000),
-    supabase
+      .order("id")
+      .range(from, to)),
+    collectAllPages<MediaLikeRow>((from, to) => supabase.from("media_likes").select("*").eq("event_id", eventId).order("id").range(from, to)),
+    collectAllPages<MediaCommentRow>((from, to) => supabase
       .from("media_comments")
       .select("*")
       .eq("event_id", eventId)
       .order("created_at", { ascending: true })
-      .limit(1000),
+      .order("id")
+      .range(from, to)),
   ]);
-
-  if (mediaRes.error) throw mediaRes.error;
-  if (likesRes.error) throw likesRes.error;
-  if (commentsRes.error) throw commentsRes.error;
-
-  const items = mediaRes.data ?? [];
-  const likes = likesRes.data ?? [];
-  const comments = commentsRes.data ?? [];
 
   const signedMap = new Map<string, string>();
   if (items.length > 0) {
@@ -64,7 +69,8 @@ export async function fetchEventFeed(eventId: string): Promise<EnrichedMediaItem
     const { data: signedList, error: signErr } = await supabase.storage
       .from("event-media")
       .createSignedUrls(paths, 3600);
-    if (!signErr && signedList) {
+    if (signErr) throw signErr;
+    if (signedList) {
       for (const entry of signedList) {
         if (entry.path && entry.signedUrl) {
           signedMap.set(entry.path, entry.signedUrl);
@@ -107,6 +113,7 @@ export function eventFeedQueryOptions(eventId: string) {
     queryKey: ["event-feed", eventId],
     queryFn: () => fetchEventFeed(eventId),
     staleTime: 10_000,
+    refetchInterval: 30 * 60 * 1000,
   });
 }
 
@@ -145,7 +152,8 @@ export function hostEventsQueryOptions() {
 }
 
 export async function deleteMediaWithFile(item: { id: string; storage_path: string }) {
-  await supabase.storage.from("event-media").remove([item.storage_path]);
+  const { error: storageError } = await supabase.storage.from("event-media").remove([item.storage_path]);
+  if (storageError) throw storageError;
   const { error } = await supabase.from("media_items").delete().eq("id", item.id);
   if (error) throw error;
 }

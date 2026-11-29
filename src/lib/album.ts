@@ -4,6 +4,11 @@ import { supabase } from "@/integrations/supabase/client";
 const GUEST_TOKEN_KEY = "lume_guest_token";
 const GUEST_NAME_KEY = "lume_guest_name";
 
+export async function hashGuestToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export function getOrCreateGuestToken(): string {
   if (typeof window === "undefined") return "";
   const existing = window.localStorage.getItem(GUEST_TOKEN_KEY);
@@ -53,8 +58,9 @@ export function formatFileSize(bytes: number): string {
 
 export function formatDuration(seconds: number | null | undefined): string {
   if (!seconds || !Number.isFinite(seconds) || seconds <= 0) return "";
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.round(seconds % 60);
+  const rounded = Math.round(seconds);
+  const mins = Math.floor(rounded / 60);
+  const secs = rounded % 60;
   return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
@@ -234,9 +240,9 @@ export async function buildAlbumZipBlob(
   const total = items.length;
   for (let i = 0; i < total; i++) {
     const item = items[i];
-    if (!item || !item.signedUrl) continue;
+    if (!item || !item.signedUrl) throw new Error("Original indisponível. Atualize o álbum e tente novamente.");
     const res = await fetch(item.signedUrl);
-    if (!res.ok) continue;
+    if (!res.ok) throw new Error("Não foi possível baixar todos os originais. Tente novamente.");
     const blob = await res.blob();
     const prefix = String(i + 1).padStart(3, "0");
     zip.file(`${prefix}-${item.original_filename}`, blob);

@@ -33,3 +33,6 @@ use the editor.
 
 - **Original-quality media storage.** Event photos and videos upload raw `File` bytes directly to the private `event-media` Storage bucket via XHR (for byte-level upload progress) and are served via batch signed URLs — never re-encoded or compressed on the client.
 - **Passwordless guests vs. authenticated hosts.** Guests identify per-browser via `localStorage` (`lume_guest_name`, `lume_guest_token`) on public `/e/$slug` routes, while organizers sign in through Cloud Auth to create events and moderate/delete media and comments under `/_authenticated/host/*`.
+- **Guest interaction identity.** Store only SHA-256 hashes of guest tokens in interaction rows; remove likes through the token-verifying database function so publicly readable rows do not reveal the removal credential.
+- **Event-scoped live updates.** Media and interaction triggers touch their event timestamp; clients subscribe only to that event's UPDATE notifications to reflect deletions without unfiltered DELETE subscriptions.
+- **Complete original exports.** Paginate album reads and use STORE ZIP entries; fail rather than silently omit unavailable originals, and offer a second tap for mobile downloads after generation.

@@ -13,6 +13,7 @@ export function useEventRealtime(eventId: string | undefined) {
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
         void queryClient.invalidateQueries({ queryKey: ["event-feed", eventId] });
+        void queryClient.invalidateQueries({ queryKey: ["event"] });
       }, 180);
     };
 
@@ -21,35 +22,12 @@ export function useEventRealtime(eventId: string | undefined) {
       .channel(`event-album-${eventId}-${suffix}`)
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "media_items", filter: `event_id=eq.${eventId}` },
+        { event: "UPDATE", schema: "public", table: "events", filter: `id=eq.${eventId}` },
         scheduleInvalidate,
       )
-      .on(
-        "postgres_changes",
-        { event: "DELETE", schema: "public", table: "media_items" },
-        scheduleInvalidate,
-      )
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "media_likes", filter: `event_id=eq.${eventId}` },
-        scheduleInvalidate,
-      )
-      .on(
-        "postgres_changes",
-        { event: "DELETE", schema: "public", table: "media_likes" },
-        scheduleInvalidate,
-      )
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "media_comments", filter: `event_id=eq.${eventId}` },
-        scheduleInvalidate,
-      )
-      .on(
-        "postgres_changes",
-        { event: "DELETE", schema: "public", table: "media_comments" },
-        scheduleInvalidate,
-      )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") scheduleInvalidate();
+      });
 
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);

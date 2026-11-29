@@ -208,6 +208,13 @@ function AuthPage() {
                 <Button type="submit" className="w-full" disabled={loading}>
                   {loading ? "Entrando..." : "Entrar"}
                 </Button>
+                <Button type="button" variant="link" className="w-full" onClick={() => {
+                  if (!email.trim()) { toast.error("Informe seu e-mail para recuperar a senha."); return; }
+                  void supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` }).then(({ error }) => {
+                    if (error) toast.error("Não foi possível enviar o e-mail.");
+                    else toast.success("Verifique seu e-mail para redefinir a senha.");
+                  });
+                }}>Esqueci minha senha</Button>
               </form>
             </TabsContent>
 

@@ -77,7 +77,7 @@ function Index() {
             Álbum colaborativo · Sem compressão
           </p>
           <h1 className="mt-4 max-w-3xl font-display text-5xl leading-[1.03] font-semibold tracking-tight text-hero-text sm:text-7xl">
-            Cada olhar do seu evento, na qualidade original.
+            Lume — Álbum colaborativo
           </h1>
           <p className="mt-5 max-w-xl text-base leading-relaxed text-hero-text/85 sm:text-lg">
             Seus convidados escaneiam o QR Code, informam apenas o nome e enviam fotos e vídeos
@@ -114,10 +114,10 @@ function Index() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-6 py-20">
+      <section className="mx-auto max-w-6xl px-6 py-12">
         <div className="max-w-2xl">
           <h2 className="font-display text-4xl font-semibold text-foreground sm:text-5xl">
-            Feito para festas, casamentos, aniversários e viagens
+            Todas as suas lembranças, intactas.
           </h2>
         </div>
 
