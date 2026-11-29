@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Architecture Decisions
+
+- **Original-quality media storage.** Event photos and videos upload raw `File` bytes directly to the private `event-media` Storage bucket via XHR (for byte-level upload progress) and are served via batch signed URLs — never re-encoded or compressed on the client.
+- **Passwordless guests vs. authenticated hosts.** Guests identify per-browser via `localStorage` (`lume_guest_name`, `lume_guest_token`) on public `/e/$slug` routes, while organizers sign in through Cloud Auth to create events and moderate/delete media and comments under `/_authenticated/host/*`.
