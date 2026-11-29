@@ -36,3 +36,4 @@ use the editor.
 - **Guest interaction identity.** Store only SHA-256 hashes of guest tokens in interaction rows; remove likes through the token-verifying database function so publicly readable rows do not reveal the removal credential.
 - **Event-scoped live updates.** Media and interaction triggers touch their event timestamp; clients subscribe only to that event's UPDATE notifications to reflect deletions without unfiltered DELETE subscriptions.
 - **Complete original exports.** Paginate album reads and use STORE ZIP entries; fail rather than silently omit unavailable originals, and offer a second tap for mobile downloads after generation.
+- **HEIC display copies.** Decode HEIC/HEIF only through a dynamically imported browser decoder and store a separate JPEG at `<original-path>.preview.jpg`; sign and delete both paths, but downloads and ZIP exports always use the original so conversion never changes source bytes.

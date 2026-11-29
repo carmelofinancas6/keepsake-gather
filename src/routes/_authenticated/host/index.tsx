@@ -18,6 +18,7 @@ import {
 import { QrShareDialog } from "@/components/QrShareDialog";
 import { formatEventDate, generateEventSlug, normalizeEventSlug } from "@/lib/album";
 import { fetchEventFeed, hostEventsQueryOptions, type EventRow } from "@/lib/album-queries";
+import { mediaStoragePaths } from "@/lib/media-format";
 
 export const Route = createFileRoute("/_authenticated/host/")({
   head: () => ({
@@ -112,7 +113,7 @@ function HostDashboardPage() {
     try {
       const items = await fetchEventFeed(ev.id);
       for (let offset = 0; offset < items.length; offset += 100) {
-        const { error } = await supabase.storage.from("event-media").remove(items.slice(offset, offset + 100).map((item) => item.storage_path));
+        const { error } = await supabase.storage.from("event-media").remove(items.slice(offset, offset + 100).flatMap((item) => mediaStoragePaths(item.storage_path, item.mime_type)));
         if (error) throw error;
       }
     } catch {

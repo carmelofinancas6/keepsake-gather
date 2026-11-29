@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
+import { mediaStoragePaths, previewStoragePath } from "@/lib/media-format";
 
 export type EventRow = Tables<"events">;
 export type MediaItemRow = Tables<"media_items">;
@@ -9,6 +10,7 @@ export type MediaCommentRow = Tables<"media_comments">;
 
 export interface EnrichedMediaItem extends MediaItemRow {
   signedUrl: string;
+  displayUrl: string;
   likes: MediaLikeRow[];
   comments: MediaCommentRow[];
 }
@@ -65,14 +67,14 @@ export async function fetchEventFeed(eventId: string): Promise<EnrichedMediaItem
 
   const signedMap = new Map<string, string>();
   if (items.length > 0) {
-    const paths = items.map((item) => item.storage_path);
+    const paths = items.flatMap((item) => mediaStoragePaths(item.storage_path, item.mime_type));
     const { data: signedList, error: signErr } = await supabase.storage
       .from("event-media")
       .createSignedUrls(paths, 3600);
     if (signErr) throw signErr;
     if (signedList) {
       for (const entry of signedList) {
-        if (entry.path && entry.signedUrl) {
+        if (entry.path && entry.signedUrl && !entry.error) {
           signedMap.set(entry.path, entry.signedUrl);
         }
       }
@@ -96,6 +98,7 @@ export async function fetchEventFeed(eventId: string): Promise<EnrichedMediaItem
   return items.map((item) => ({
     ...item,
     signedUrl: signedMap.get(item.storage_path) ?? "",
+    displayUrl: signedMap.get(previewStoragePath(item.storage_path)) ?? signedMap.get(item.storage_path) ?? "",
     likes: likesByMedia.get(item.id) ?? [],
     comments: commentsByMedia.get(item.id) ?? [],
   }));
@@ -151,8 +154,8 @@ export function hostEventsQueryOptions() {
   });
 }
 
-export async function deleteMediaWithFile(item: { id: string; storage_path: string }) {
-  const { error: storageError } = await supabase.storage.from("event-media").remove([item.storage_path]);
+export async function deleteMediaWithFile(item: { id: string; storage_path: string; mime_type?: string }) {
+  const { error: storageError } = await supabase.storage.from("event-media").remove(mediaStoragePaths(item.storage_path, item.mime_type));
   if (storageError) throw storageError;
   const { error } = await supabase.from("media_items").delete().eq("id", item.id);
   if (error) throw error;

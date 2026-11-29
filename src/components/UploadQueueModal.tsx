@@ -19,6 +19,8 @@ import {
   hashGuestToken,
   uploadOriginalFileWithProgress,
 } from "@/lib/album";
+import { isAcceptedMedia, mediaMimeType, previewStoragePath } from "@/lib/media-format";
+import { prepareMediaPreview } from "@/lib/heic-preview";
 
 interface UploadQueueModalProps {
   open: boolean;
@@ -56,7 +58,7 @@ export function UploadQueueModal({
     const accepted: QueueItem[] = [];
     let rejectedCount = 0;
     for (const file of Array.from(files)) {
-      if (file.type.startsWith("image/") || file.type.startsWith("video/")) {
+      if (isAcceptedMedia(file)) {
         accepted.push({
           id: `${file.name}-${file.size}-${Math.random().toString(36).slice(2, 8)}`,
           file,
@@ -98,21 +100,34 @@ export function UploadQueueModal({
 
     for (const item of pending) {
       setQueue((prev) =>
-        prev.map((q) => (q.id === item.id ? { ...q, status: "uploading", progress: 2 } : q)),
+        prev.map((q) => (q.id === item.id ? { ...q, status: "uploading", progress: 2, errorMessage: "" } : q)),
       );
       try {
-        const [meta, uploaded] = await Promise.all([
-          extractMediaMetadata(item.file),
-          uploadOriginalFileWithProgress({
+        let prepared: Awaited<ReturnType<typeof prepareMediaPreview>>;
+        let previewUnavailable = false;
+        try {
+          prepared = await prepareMediaPreview(item.file);
+        } catch {
+          // A decoder failure must not prevent preserving the original.
+          prepared = { metadata: await extractMediaMetadata(item.file), preview: null };
+          previewUnavailable = true;
+        }
+        const meta = prepared.metadata;
+        const uploaded = await uploadOriginalFileWithProgress({
             eventId,
             file: item.file,
             onProgress: (percent) => {
               setQueue((prev) =>
-                prev.map((q) => (q.id === item.id ? { ...q, progress: percent } : q)),
+                prev.map((q) => (q.id === item.id ? { ...q, progress: Math.max(2, Math.round(percent * 0.9)) } : q)),
               );
             },
-          }),
-        ]);
+          });
+        if (prepared.preview) {
+          const { error } = await supabase.storage.from("event-media").upload(
+            previewStoragePath(uploaded.storagePath), prepared.preview, { contentType: "image/jpeg" },
+          );
+          if (error) previewUnavailable = true;
+        }
 
         const { error: dbErr } = await supabase.from("media_items").insert({
           event_id: eventId,
@@ -121,7 +136,7 @@ export function UploadQueueModal({
           media_type: meta.mediaType,
           storage_path: uploaded.storagePath,
           original_filename: item.file.name,
-          mime_type: item.file.type || (meta.mediaType === "video" ? "video/mp4" : "image/jpeg"),
+          mime_type: mediaMimeType(item.file),
           file_size: item.file.size,
           width: meta.width,
           height: meta.height,
@@ -129,6 +144,7 @@ export function UploadQueueModal({
           caption: caption.trim() || null,
         });
         if (dbErr) throw dbErr;
+        if (previewUnavailable) toast.warning(`${item.file.name}: original salvo, mas não foi possível gerar a prévia.`);
 
         successCount++;
         setQueue((prev) =>
@@ -200,7 +216,7 @@ export function UploadQueueModal({
           <input
             ref={inputRef}
             type="file"
-            accept="image/*,video/*"
+            accept="image/*,video/*,.heic,.heif"
             multiple
             onChange={handleFileChange}
             className="hidden"

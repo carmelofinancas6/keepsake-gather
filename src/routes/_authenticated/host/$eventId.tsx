@@ -21,6 +21,7 @@ import { Switch } from "@/components/ui/switch";
 import { QrShareDialog } from "@/components/QrShareDialog";
 import { MediaLightbox } from "@/components/MediaLightbox";
 import { OriginalDownloadButton } from "@/components/OriginalDownloadButton";
+import { AlbumImage } from "@/components/AlbumImage";
 import { useEventRealtime } from "@/hooks/use-event-realtime";
 import {
   buildAlbumZipBlob,
@@ -309,8 +310,8 @@ function HostEventModerationPage() {
                         </span>
                       </>
                     ) : (
-                      <img
-                        src={item.signedUrl}
+                      <AlbumImage
+                        src={item.displayUrl}
                         alt={item.original_filename}
                         loading="lazy"
                         className="h-full w-full object-cover"

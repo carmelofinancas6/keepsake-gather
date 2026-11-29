@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { formatDuration, formatFileSize } from "@/lib/album";
 import type { EnrichedMediaItem } from "@/lib/album-queries";
 import { OriginalDownloadButton } from "@/components/OriginalDownloadButton";
+import { AlbumImage } from "@/components/AlbumImage";
 
 interface MediaLightboxProps {
   item: EnrichedMediaItem | null;
@@ -69,8 +70,8 @@ export function MediaLightbox({
                 className="max-h-[76vh] w-full rounded-md object-contain"
               />
             ) : (
-              <img
-                src={item.signedUrl}
+              <AlbumImage
+                src={item.displayUrl}
                 alt={item.caption ?? item.original_filename}
                 className="max-h-[76vh] w-full rounded-md object-contain"
               />

@@ -1,5 +1,6 @@
 import JSZip from "jszip";
 import { supabase } from "@/integrations/supabase/client";
+import { mediaMimeType } from "@/lib/media-format";
 
 const GUEST_TOKEN_KEY = "lume_guest_token";
 const GUEST_NAME_KEY = "lume_guest_name";
@@ -170,7 +171,7 @@ export async function uploadOriginalFileWithProgress(params: {
       xhr.setRequestHeader("Authorization", `Bearer ${bearer}`);
     }
     xhr.setRequestHeader("x-upsert", "false");
-    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    xhr.setRequestHeader("Content-Type", mediaMimeType(file));
 
     xhr.upload.onprogress = (evt) => {
       if (evt.lengthComputable && evt.total > 0) {

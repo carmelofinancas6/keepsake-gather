@@ -19,6 +19,7 @@ import { QrShareDialog } from "@/components/QrShareDialog";
 import { UploadQueueModal } from "@/components/UploadQueueModal";
 import { MediaLightbox } from "@/components/MediaLightbox";
 import { OriginalDownloadButton } from "@/components/OriginalDownloadButton";
+import { AlbumImage } from "@/components/AlbumImage";
 import { useEventRealtime } from "@/hooks/use-event-realtime";
 import {
   buildAlbumZipBlob,
@@ -348,8 +349,8 @@ function GuestEventAlbumPage() {
                         </span>
                       </>
                     ) : (
-                      <img
-                        src={item.signedUrl}
+                      <AlbumImage
+                        src={item.displayUrl}
                         alt={item.caption ?? `Foto enviada por ${item.guest_name}`}
                         loading="lazy"
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
